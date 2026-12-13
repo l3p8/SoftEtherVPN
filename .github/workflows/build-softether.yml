@@ -1,0 +1,58 @@
+name: Build SoftEtherVPN (Ubuntu 26.04 x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or tag to build (e.g. master or 5.2.5189)"
+        required: false
+        default: "master"
+
+jobs:
+  build-ubuntu-2604-x64:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout SoftEtherVPN
+        uses: actions/checkout@v4
+        with:
+          repository: SoftEtherVPN/SoftEtherVPN
+          ref: ${{ inputs.ref || 'master' }}
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            pkgconf \
+            dpkg-dev \
+            libncurses-dev \
+            libreadline-dev \
+            libsodium-dev \
+            libssl-dev \
+            zlib1g-dev \
+            liblz4-dev \
+            libnl-genl-3-dev
+
+      - name: Configure with CMake
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSE_PIDDIR=/run/softether \
+            -DSE_LOGDIR=/var/log/softether \
+            -DSE_DBDIR=/var/lib/softether
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Package (.deb)
+        working-directory: build
+        run: cpack -C Release -G DEB
+
+      - name: Upload .deb artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: softethervpn-ubuntu-26.04-x64
+          path: build/*.deb
